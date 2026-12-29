@@ -99,7 +99,8 @@ local function startAim()
 
     aimConnection = RunService.RenderStepped:Connect(function()
         if not aimEnabled then return end
-        if Settings.OnlyWhenAiming and not aiming then return end
+        local holdingAim = aiming or UserInputService:IsMouseButtonPressed(Enum.UserInputType.MouseButton2)
+        if Settings.OnlyWhenAiming and not holdingAim then return end
 
         local camera = getCamera()
         if not camera then return end
@@ -113,8 +114,9 @@ local function startAim()
     end)
 end
 
-inputBeganConnection = UserInputService.InputBegan:Connect(function(input, gameProcessed)
-    if gameProcessed then return end
+inputBeganConnection = UserInputService.InputBegan:Connect(function(input)
+    -- Do not filter RMB through gameProcessed: Roblox's default camera can
+    -- consume right-click even though the user is holding the aim key.
     if input.UserInputType == Enum.UserInputType.MouseButton2 then
         aiming = true
     end
