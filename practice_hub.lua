@@ -27,11 +27,15 @@ local Settings = {
     FOV = 22,
     Smoothness = 0.16,
     AimPart = "Head",
-    OnlyWhenAiming = true
+    OnlyWhenAiming = true,
+    WallCheck = true
 }
 
 local aimEnabled = false
 local tungEnabled = false
+local espEnabled = false
+local highlights = {}
+local espConnection
 local aiming = false
 local aimConnection
 local inputBeganConnection
@@ -66,6 +70,10 @@ local function getClosest()
                     local angle = math.deg(math.acos(math.clamp(look:Dot(direction), -1, 1)))
 
                     if angle < closestAngle then
+                        if not Settings.WallCheck then
+                            closestAngle = angle
+                            closestPosition = part.Position
+                        else
                         local params = RaycastParams.new()
                         params.FilterDescendantsInstances = {LocalPlayer.Character}
                         params.FilterType = Enum.RaycastFilterType.Exclude
@@ -74,6 +82,7 @@ local function getClosest()
                         if not result or result.Instance:IsDescendantOf(character) then
                             closestAngle = angle
                             closestPosition = part.Position
+                        end
                         end
                     end
                 end
@@ -163,6 +172,46 @@ local function stopTung()
     tungEnabled = false
 end
 
+
+local function clearESP(player)
+    local h = highlights[player]
+    if h then pcall(function() h:Destroy() end); highlights[player] = nil end
+end
+
+local function refreshESP()
+    if not espEnabled then return end
+    for _, player in ipairs(Players:GetPlayers()) do
+        if player ~= LocalPlayer and player.Character then
+            if not highlights[player] or highlights[player].Parent ~= player.Character then
+                clearESP(player)
+                local h = Instance.new("Highlight")
+                h.Name = "PracticeHubChams"
+                h.Adornee = player.Character
+                h.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
+                h.FillColor = Color3.fromRGB(75, 145, 255)
+                h.OutlineColor = Color3.fromRGB(235, 240, 255)
+                h.FillTransparency = 0.55
+                h.OutlineTransparency = 0
+                h.Parent = player.Character
+                highlights[player] = h
+            end
+        else
+            clearESP(player)
+        end
+    end
+end
+
+local function setESP(enabled)
+    espEnabled = enabled
+    if espConnection then espConnection:Disconnect(); espConnection = nil end
+    if enabled then
+        refreshESP()
+        espConnection = RunService.Heartbeat:Connect(refreshESP)
+    else
+        for player in pairs(highlights) do clearESP(player) end
+    end
+end
+
 -- Build a compact, draggable menu.
 local gui = Instance.new("ScreenGui")
 gui.Name = "PracticeHubGui"
@@ -181,8 +230,8 @@ gui.Parent = parent
 
 local main = Instance.new("Frame")
 main.Name = "Main"
-main.Size = UDim2.fromOffset(300, 190)
-main.Position = UDim2.new(0.5, -150, 0.5, -95)
+main.Size = UDim2.fromOffset(270, 242)
+main.Position = UDim2.new(0.5, -135, 0.5, -121)
 main.BackgroundColor3 = Color3.fromRGB(22, 23, 29)
 main.BorderSizePixel = 0
 main.Parent = gui
@@ -253,12 +302,13 @@ local function makeToggle(label, y)
     return button, paint
 end
 
-local aimButton, paintAim = makeToggle("Aim Assist (hold RMB)", 52)
-local tungButton, paintTung = makeToggle("Tung Tung Sahur", 102)
+local aimButton, paintAim = makeToggle("Aim Assist (hold RMB)", 48)
+local tungButton, paintTung = makeToggle("Tung Tung Sahur", 92)
+local espButton, paintESP = makeToggle("ESP / Chams", 136)
 
 local hint = Instance.new("TextLabel")
 hint.BackgroundTransparency = 1
-hint.Position = UDim2.fromOffset(12, 153)
+hint.Position = UDim2.fromOffset(12, 190)
 hint.Size = UDim2.new(1, -24, 0, 24)
 hint.Font = Enum.Font.Gotham
 hint.Text = "RightShift: hide/show  •  RMB: aim"
@@ -266,6 +316,142 @@ hint.TextColor3 = Color3.fromRGB(155, 160, 174)
 hint.TextSize = 10
 hint.TextXAlignment = Enum.TextXAlignment.Left
 hint.Parent = main
+
+
+local settingsButton = Instance.new("TextButton")
+settingsButton.Size = UDim2.new(1, -24, 0, 30)
+settingsButton.Position = UDim2.fromOffset(12, 164)
+settingsButton.BackgroundColor3 = Color3.fromRGB(48, 57, 83)
+settingsButton.BorderSizePixel = 0
+settingsButton.Font = Enum.Font.GothamSemibold
+settingsButton.TextSize = 11
+settingsButton.TextColor3 = Color3.fromRGB(240, 242, 250)
+settingsButton.Text = "AIM ASSIST SETTINGS"
+settingsButton.Parent = main
+Instance.new("UICorner", settingsButton).CornerRadius = UDim.new(0, 6)
+
+local settingsFrame = Instance.new("Frame")
+settingsFrame.Size = UDim2.new(1, -16, 1, -48)
+settingsFrame.Position = UDim2.fromOffset(8, 42)
+settingsFrame.BackgroundColor3 = Color3.fromRGB(25, 28, 36)
+settingsFrame.BorderSizePixel = 0
+settingsFrame.Visible = false
+settingsFrame.ZIndex = 5
+settingsFrame.Parent = main
+Instance.new("UICorner", settingsFrame).CornerRadius = UDim.new(0, 7)
+local settingsTitle = Instance.new("TextLabel")
+settingsTitle.BackgroundTransparency = 1
+settingsTitle.Position = UDim2.fromOffset(10, 5)
+settingsTitle.Size = UDim2.new(1, -20, 0, 22)
+settingsTitle.Font = Enum.Font.GothamBold
+settingsTitle.Text = "AIM ASSIST SETTINGS"
+settingsTitle.TextSize = 11
+settingsTitle.TextColor3 = Color3.fromRGB(240, 242, 250)
+settingsTitle.TextXAlignment = Enum.TextXAlignment.Left
+settingsTitle.ZIndex = 6
+settingsTitle.Parent = settingsFrame
+
+local function addSetting(label, value, y, apply)
+    local name = Instance.new("TextLabel")
+    name.BackgroundTransparency = 1
+    name.Position = UDim2.fromOffset(10, y)
+    name.Size = UDim2.new(0.53, 0, 0, 25)
+    name.Font = Enum.Font.Gotham
+    name.Text = label
+    name.TextSize = 10
+    name.TextColor3 = Color3.fromRGB(215, 220, 232)
+    name.TextXAlignment = Enum.TextXAlignment.Left
+    name.ZIndex = 6
+    name.Parent = settingsFrame
+    local box = Instance.new("TextBox")
+    box.Position = UDim2.new(0.57, 0, 0, y + 1)
+    box.Size = UDim2.new(0.35, 0, 0, 23)
+    box.BackgroundColor3 = Color3.fromRGB(48, 52, 65)
+    box.BorderSizePixel = 0
+    box.Font = Enum.Font.Gotham
+    box.TextSize = 10
+    box.TextColor3 = Color3.new(1, 1, 1)
+    box.Text = tostring(value)
+    box.ClearTextOnFocus = false
+    box.ZIndex = 6
+    box.Parent = settingsFrame
+    Instance.new("UICorner", box).CornerRadius = UDim.new(0, 4)
+    box.FocusLost:Connect(function()
+        local n = tonumber(box.Text)
+        if n then apply(n) else box.Text = tostring(value) end
+    end)
+end
+
+addSetting("Strength (0.01-1)", Settings.Strength, 32, function(v) Settings.Strength = math.clamp(v, 0.01, 1) end)
+addSetting("Max distance", Settings.MaxDistance, 62, function(v) Settings.MaxDistance = math.clamp(v, 10, 2000) end)
+addSetting("FOV degrees", Settings.FOV, 92, function(v) Settings.FOV = math.clamp(v, 1, 180) end)
+addSetting("Smoothness (0.01-1)", Settings.Smoothness, 122, function(v) Settings.Smoothness = math.clamp(v, 0.01, 1) end)
+
+local partButton = Instance.new("TextButton")
+partButton.Position = UDim2.fromOffset(10, 154)
+partButton.Size = UDim2.new(1, -20, 0, 25)
+partButton.BackgroundColor3 = Color3.fromRGB(45, 50, 64)
+partButton.TextColor3 = Color3.new(1, 1, 1)
+partButton.Font = Enum.Font.Gotham
+partButton.TextSize = 10
+partButton.Text = "Aim part: Head (click to switch)"
+partButton.ZIndex = 6
+partButton.Parent = settingsFrame
+Instance.new("UICorner", partButton).CornerRadius = UDim.new(0, 4)
+partButton.MouseButton1Click:Connect(function()
+    Settings.AimPart = Settings.AimPart == "Head" and "HumanoidRootPart" or "Head"
+    partButton.Text = "Aim part: " .. Settings.AimPart .. " (click to switch)"
+end)
+
+local wallButton = Instance.new("TextButton")
+wallButton.Position = UDim2.fromOffset(10, 184)
+wallButton.Size = UDim2.new(1, -20, 0, 25)
+wallButton.BackgroundColor3 = Color3.fromRGB(45, 50, 64)
+wallButton.TextColor3 = Color3.new(1, 1, 1)
+wallButton.Font = Enum.Font.Gotham
+wallButton.TextSize = 10
+wallButton.Text = "Wall check: ON"
+wallButton.ZIndex = 6
+wallButton.Parent = settingsFrame
+Instance.new("UICorner", wallButton).CornerRadius = UDim.new(0, 4)
+wallButton.MouseButton1Click:Connect(function()
+    Settings.WallCheck = not Settings.WallCheck
+    wallButton.Text = "Wall check: " .. (Settings.WallCheck and "ON" or "OFF")
+end)
+
+local backButton = Instance.new("TextButton")
+backButton.Position = UDim2.new(1, -62, 0, 5)
+backButton.Size = UDim2.fromOffset(52, 22)
+backButton.BackgroundColor3 = Color3.fromRGB(55, 62, 82)
+backButton.TextColor3 = Color3.new(1, 1, 1)
+backButton.Font = Enum.Font.Gotham
+backButton.TextSize = 10
+backButton.Text = "BACK"
+backButton.ZIndex = 7
+backButton.Parent = settingsFrame
+Instance.new("UICorner", backButton).CornerRadius = UDim.new(0, 4)
+settingsButton.MouseButton1Click:Connect(function()
+    settingsFrame.Visible = true
+    aimButton.Visible = false
+    tungButton.Visible = false
+    espButton.Visible = false
+    hint.Visible = false
+    settingsButton.Visible = false
+end)
+backButton.MouseButton1Click:Connect(function()
+    settingsFrame.Visible = false
+    aimButton.Visible = true
+    tungButton.Visible = true
+    espButton.Visible = true
+    hint.Visible = true
+    settingsButton.Visible = true
+end)
+
+espButton.MouseButton1Click:Connect(function()
+    setESP(not espEnabled)
+    paintESP(espEnabled)
+end)
+
 
 aimButton.MouseButton1Click:Connect(function()
     if aimEnabled then
@@ -323,8 +509,7 @@ UserInputService.InputEnded:Connect(function(input)
     end
 end)
 
-local toggleGuiConnection = UserInputService.InputBegan:Connect(function(input, gameProcessed)
-    if gameProcessed then return end
+local toggleGuiConnection = UserInputService.InputBegan:Connect(function(input)
     if input.KeyCode == Enum.KeyCode.RightShift then
         main.Visible = not main.Visible
     end
@@ -335,6 +520,7 @@ local function destroy()
     destroyed = true
     stopAim()
     stopTung()
+    setESP(false)
     if inputBeganConnection then inputBeganConnection:Disconnect() end
     if inputEndedConnection then inputEndedConnection:Disconnect() end
     if toggleGuiConnection then toggleGuiConnection:Disconnect() end
