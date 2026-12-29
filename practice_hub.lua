@@ -230,8 +230,8 @@ gui.Parent = parent
 
 local main = Instance.new("Frame")
 main.Name = "Main"
-main.Size = UDim2.fromOffset(270, 242)
-main.Position = UDim2.new(0.5, -135, 0.5, -121)
+main.Size = UDim2.fromOffset(270, 260)
+main.Position = UDim2.new(0.5, -135, 0.5, -130)
 main.BackgroundColor3 = Color3.fromRGB(22, 23, 29)
 main.BorderSizePixel = 0
 main.Parent = gui
@@ -308,7 +308,7 @@ local espButton, paintESP = makeToggle("ESP / Chams", 136)
 
 local hint = Instance.new("TextLabel")
 hint.BackgroundTransparency = 1
-hint.Position = UDim2.fromOffset(12, 190)
+hint.Position = UDim2.fromOffset(12, 218)
 hint.Size = UDim2.new(1, -24, 0, 24)
 hint.Font = Enum.Font.Gotham
 hint.Text = "RightShift: hide/show  •  RMB: aim"
