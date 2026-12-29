@@ -84,7 +84,6 @@ local function hideAvatar(character)
 end
 
 local function fetchModel()
-    -- GetObjects is provided by many executor environments. Try the method first.
     local ok, result = pcall(function()
         return game:GetObjects(MODEL_URI)
     end)
@@ -93,7 +92,6 @@ local function fetchModel()
         return result[1]
     end
 
-    -- Some executors expose the same operation as a global function.
     local getter = ENV.getobjects or ENV.GetObjects
     if type(getter) == "function" then
         local ok2, result2 = pcall(getter, MODEL_URI)
@@ -115,22 +113,6 @@ local function stripExecutableInstances(root)
             descendant:Destroy()
         end
     end
-end
-
-local function getModelBounds(root)
-    if root:IsA("BasePart") then
-        return root.CFrame, root.Size
-    end
-
-    if root:IsA("Model") then
-        return root:GetBoundingBox()
-    end
-
-    local wrapper = Instance.new("Model")
-    root.Parent = wrapper
-    local cf, size = wrapper:GetBoundingBox()
-    wrapper:Destroy()
-    return cf, size
 end
 
 local function makeBat(parent, rootPart, targetBox, scale)
@@ -201,9 +183,6 @@ local function build(character)
             table.insert(meshParts, descendant)
         end
     end
-    if loadedRoot:IsA("BasePart") then
-        table.insert(meshParts, loadedRoot)
-    end
     if #meshParts == 0 then
         container:Destroy()
         error("The Roblox asset loaded, but it contained no BaseParts.")
@@ -212,6 +191,8 @@ local function build(character)
     local sourceBox, sourceSize
     if loadedRoot:IsA("BasePart") then
         sourceBox, sourceSize = loadedRoot.CFrame, loadedRoot.Size
+    elseif loadedRoot:IsA("Model") then
+        sourceBox, sourceSize = loadedRoot:GetBoundingBox()
     else
         sourceBox, sourceSize = container:GetBoundingBox()
     end
@@ -221,11 +202,9 @@ local function build(character)
         error("The downloaded Tung Tung Sahur model has invalid dimensions.")
     end
 
-    -- Fit the full mesh to the current avatar's height while preserving proportions.
     local desiredHeight = math.clamp(avatarSize.Y * 1.04, 4.4, 6.2)
     local scale = desiredHeight / sourceSize.Y
 
-    -- Position and scale every mesh part around the model's original bounding-box center.
     for _, part in ipairs(meshParts) do
         local relative = sourceBox:ToObjectSpace(part.CFrame)
         local relativeRotation = relative.Rotation
@@ -239,7 +218,6 @@ local function build(character)
         part.CanQuery = false
         part.Massless = true
 
-        -- Make the model a rigid overlay that follows the local character.
         local weld = Instance.new("WeldConstraint")
         weld.Name = "TungTung_Attach"
         weld.Part0 = rootPart
@@ -251,7 +229,7 @@ local function build(character)
     activeModel = container
     activeCharacter = character
 
-    if ADD_BAT and #meshParts > 0 then
+    if ADD_BAT then
         makeBat(container, rootPart, avatarBox, scale)
     end
 
