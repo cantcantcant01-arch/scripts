@@ -424,6 +424,14 @@ local function build(character)
         error("This model could not be scaled by Roblox. Try a compatible executor/model asset.")
     end
 
+    -- Model:ScaleTo also scales Motor6D offsets; store the scaled neutral pose.
+    for _, entry in ipairs(joints) do
+        if entry.motor and entry.motor.Parent then
+            entry.baseC0 = entry.motor.C0
+            entry.baseC1 = entry.motor.C1
+        end
+    end
+
     local modelPivot = model:GetPivot()
     local modelBox = model:GetBoundingBox()
     local pivotToBox = modelPivot:ToObjectSpace(modelBox)
